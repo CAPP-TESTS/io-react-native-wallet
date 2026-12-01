@@ -3,7 +3,8 @@ import { Platform } from "react-native";
 
 /**
  * Error type returned by a rejected promise: an `Error` whose `message` is one
- * of the {@link IntegrityErrorCodes}.
+ * of the {@link IntegrityErrorCodes}. The same code is also available in the
+ * `code` field of the error, as in the other Expo errors.
  *
  * If additional error information is available, it is stored in the
  * {@link IntegrityError["userInfo"]} field.
@@ -230,7 +231,8 @@ async function call<T>(
 
 /**
  * Builds the error thrown by the module functions: an `Error` whose `message`
- * is the integrity error code, so that `instanceof Error` checks keep working.
+ * is the integrity error code, so that `instanceof Error` checks keep working,
+ * with the same code in `code`, as in the other Expo errors.
  *
  * @param message The integrity error code.
  * @param userInfo The additional error information, if any.
@@ -239,6 +241,10 @@ async function call<T>(
 function integrityError(
   message: IntegrityErrorCodes,
   userInfo: Record<string, string> = {},
-): Error & IntegrityError {
-  return Object.assign(new Error(message), { message, userInfo });
+): Error & IntegrityError & { code: IntegrityErrorCodes } {
+  return Object.assign(new Error(message), {
+    code: message,
+    message,
+    userInfo,
+  });
 }
