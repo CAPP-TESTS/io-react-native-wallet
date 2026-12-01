@@ -24,12 +24,11 @@ export type IntegrityError = {
  *   `REQUEST_ATTESTATION_FAILED`, `REQUEST_TOKEN_FAILED`, `UNSUPPORTED_DEVICE`
  *   and `WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT`.
  *
- * `DECODING_ASSERTION_FAILED` and `UNSUPPORTED_IOS_VERSION` are no longer
- * returned by the native modules.
+ * `UNSUPPORTED_IOS_VERSION` is no longer returned by the native modules, it is
+ * kept for the consumers which still reference it.
  */
 export type IntegrityErrorCodes =
   | "ATTESTATION_ERROR"
-  | "DECODING_ASSERTION_FAILED"
   | "GENERATION_ASSERTION_FAILED"
   | "GENERATION_KEY_FAILED"
   | "KEY_ALREADY_EXISTS"
