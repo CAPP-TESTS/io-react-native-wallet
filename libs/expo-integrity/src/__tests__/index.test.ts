@@ -5,6 +5,8 @@ import {
   generateHardwareKey,
   generateHardwareSignatureWithAssertion,
   getAttestation,
+  getAttestationAssertion,
+  getHardwareAttestationCapabilities,
   isAttestationServiceAvailable,
   isPlayServicesAvailable,
   prepareIntegrityToken,
@@ -25,6 +27,15 @@ const nativeModule = {
     .fn()
     .mockResolvedValue("signature"),
   getAttestation: jest.fn().mockResolvedValue("attestation"),
+  getAttestationAssertion: jest.fn().mockResolvedValue("attestation-assertion"),
+  getHardwareAttestationCapabilities: jest.fn().mockResolvedValue({
+    firstApiLevel: 33,
+    hasAttestKey: true,
+    hasStrongBox: true,
+    isHardwareAttestationSupported: true,
+    isPlayServicesAvailable: false,
+    sdkInt: 36,
+  }),
   isAttestationServiceAvailable: jest.fn().mockResolvedValue(true),
   isPlayServicesAvailable: jest.fn().mockResolvedValue(true),
   prepareIntegrityToken: jest.fn().mockResolvedValue(undefined),
@@ -88,6 +99,98 @@ describe("Expo integrity module", () => {
       "key-tag",
       false,
     );
+  });
+
+  it("passes the attest key option to the Android native module", async () => {
+    setPlatform("android");
+
+    await expect(
+      getAttestation("challenge", "key-tag", { useAttestKey: true }),
+    ).resolves.toBe("attestation");
+
+    expect(nativeModule.getAttestation).toHaveBeenCalledWith(
+      "challenge",
+      "key-tag",
+      true,
+    );
+  });
+
+  it("ignores the attest key option on iOS", async () => {
+    await getAttestation("challenge", "key-tag", { useAttestKey: true });
+
+    expect(nativeModule.getAttestation).toHaveBeenCalledWith(
+      "challenge",
+      "key-tag",
+    );
+  });
+
+  it("calls the Android hardware attestation functions", async () => {
+    setPlatform("android");
+
+    await expect(getHardwareAttestationCapabilities()).resolves.toEqual({
+      firstApiLevel: 33,
+      hasAttestKey: true,
+      hasStrongBox: true,
+      isHardwareAttestationSupported: true,
+      isPlayServicesAvailable: false,
+      sdkInt: 36,
+    });
+    await expect(getAttestationAssertion("challenge", "key-tag")).resolves.toBe(
+      "attestation-assertion",
+    );
+    await getAttestationAssertion("challenge");
+
+    expect(
+      nativeModule.getHardwareAttestationCapabilities,
+    ).toHaveBeenCalledWith();
+    expect(nativeModule.getAttestationAssertion).toHaveBeenNthCalledWith(
+      1,
+      "challenge",
+      "key-tag",
+    );
+    expect(nativeModule.getAttestationAssertion).toHaveBeenNthCalledWith(
+      2,
+      "challenge",
+      null,
+    );
+  });
+
+  it.each([
+    {
+      name: "getHardwareAttestationCapabilities",
+      run: () => getHardwareAttestationCapabilities(),
+    },
+    {
+      name: "getAttestationAssertion",
+      run: () => getAttestationAssertion("challenge"),
+    },
+  ])("rejects $name with PLATFORM_NOT_SUPPORTED on iOS", async ({ run }) => {
+    const error = await run().catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({
+      message: "PLATFORM_NOT_SUPPORTED",
+      userInfo: {},
+    });
+    expect(requireNativeModule).not.toHaveBeenCalled();
+  });
+
+  it("rejects with the Android hardware attestation error codes", async () => {
+    setPlatform("android");
+    nativeModule.getAttestationAssertion.mockRejectedValueOnce({
+      code: "HARDWARE_ATTESTATION_NOT_SUPPORTED",
+      message: "HARDWARE_ATTESTATION_NOT_SUPPORTED",
+    });
+
+    const error = await getAttestationAssertion("challenge").catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({
+      message: "HARDWARE_ATTESTATION_NOT_SUPPORTED",
+      userInfo: {},
+    });
   });
 
   it("passes null when no request hash is provided", async () => {
