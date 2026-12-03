@@ -97,25 +97,16 @@ describe("Expo integrity module", () => {
     expect(nativeModule.requestIntegrityToken).toHaveBeenCalledWith(null);
   });
 
-  it("rejects with an Error carrying the native integrity code and details", async () => {
-    nativeModule.generateHardwareKey.mockRejectedValue({
+  it("passes the native rejection through unchanged", async () => {
+    const rejection = Object.assign(new Error("Key generation failed"), {
       code: "GENERATION_KEY_FAILED",
-      message: "Key generation failed",
     });
+    nativeModule.generateHardwareKey.mockRejectedValue(rejection);
 
-    const error = await generateHardwareKey().catch(
-      (reason: unknown) => reason,
-    );
-
-    expect(error).toBeInstanceOf(Error);
-    expect(error).toMatchObject({
-      code: "GENERATION_KEY_FAILED",
-      message: "GENERATION_KEY_FAILED",
-      userInfo: { error: "Key generation failed" },
-    });
+    await expect(generateHardwareKey()).rejects.toBe(rejection);
   });
 
-  it("rejects with an Error when the platform is unsupported", async () => {
+  it("rejects with PLATFORM_NOT_SUPPORTED when the platform is unsupported", async () => {
     setPlatform("android");
 
     const error = await generateHardwareKey().catch(
@@ -125,16 +116,9 @@ describe("Expo integrity module", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({
       code: "PLATFORM_NOT_SUPPORTED",
-      message: "PLATFORM_NOT_SUPPORTED",
-      userInfo: {},
+      message: "Not supported on android",
     });
+    expect(error).not.toHaveProperty("userInfo");
     expect(requireNativeModule).not.toHaveBeenCalled();
-  });
-
-  it("preserves rejections that do not contain a native error code", async () => {
-    const rejection = new Error("unexpected native failure");
-    nativeModule.generateHardwareKey.mockRejectedValue(rejection);
-
-    await expect(generateHardwareKey()).rejects.toBe(rejection);
   });
 });

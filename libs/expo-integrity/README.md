@@ -7,9 +7,11 @@ custom development build is required; Expo Go does not include this module.
 The API retains `isPlayServicesAvailable`, `prepareIntegrityToken`,
 `requestIntegrityToken`, `isAttestationServiceAvailable`,
 `generateHardwareKey`, `getAttestation` and
-`generateHardwareSignatureWithAssertion`. Native errors are rejected with
-`Error` instances whose `code` and `message` are integrity error codes and
-whose `userInfo` contains native details when available.
+`generateHardwareSignatureWithAssertion`. Their promises are rejected with
+the errors returned by the native module: `Error` instances whose `code` is an
+integrity error code and whose `message` describes the failure, or repeats the
+code when no description is available. A function called on a platform that
+does not support it is rejected with the `PLATFORM_NOT_SUPPORTED` code.
 
 On Android, enable Play Integrity for the application in Google Play, obtain
 the Google Cloud project number and call `prepareIntegrityToken` before

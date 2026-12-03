@@ -2,13 +2,13 @@ import { requireNativeModule } from "expo";
 import { Platform } from "react-native";
 
 /**
- * Error which rejects the promises of the module functions. Its `code` is one
- * of the {@link IntegrityErrorCodes}.
+ * Error which rejects the promises of the module functions. It is the error
+ * returned by the native module, whose `code` is one of the
+ * {@link IntegrityErrorCodes} and whose `message` describes the failure, or the
+ * code itself when no description is available.
  */
-export type IntegrityError = {
+export type IntegrityError = Error & {
   code: IntegrityErrorCodes;
-  message: IntegrityErrorCodes;
-  userInfo: Record<string, string>;
 };
 
 /**
@@ -187,7 +187,8 @@ export function requestIntegrityToken(requestHash?: string): Promise<string> {
 
 /**
  * Calls the native module when the current platform is supported, otherwise
- * rejects with `PLATFORM_NOT_SUPPORTED`.
+ * rejects with `PLATFORM_NOT_SUPPORTED`. The rejections of the native module
+ * are passed through unchanged.
  *
  * @param platforms The platforms supported by the operation.
  * @param operation The call to the native module.
@@ -198,38 +199,11 @@ async function call<T>(
   operation: (module: NativeIntegrity) => Promise<T>,
 ): Promise<T> {
   if (!platforms.includes(Platform.OS)) {
-    throw integrityError("PLATFORM_NOT_SUPPORTED");
-  }
-  const module = requireNativeModule<NativeIntegrity>("ExpoIntegrity");
-  try {
-    return await operation(module);
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      typeof error.code === "string"
-    ) {
-      const detail =
-        "message" in error && typeof error.message === "string"
-          ? error.message
-          : "";
-      throw integrityError(
-        error.code as IntegrityErrorCodes,
-        detail && detail !== error.code ? { error: detail } : {},
-      );
-    }
+    const error: IntegrityError = Object.assign(
+      new Error(`Not supported on ${Platform.OS}`),
+      { code: "PLATFORM_NOT_SUPPORTED" as const },
+    );
     throw error;
   }
-}
-
-function integrityError(
-  message: IntegrityErrorCodes,
-  userInfo: Record<string, string> = {},
-): Error & IntegrityError {
-  return Object.assign(new Error(message), {
-    code: message,
-    message,
-    userInfo,
-  });
+  return operation(requireNativeModule<NativeIntegrity>("ExpoIntegrity"));
 }
