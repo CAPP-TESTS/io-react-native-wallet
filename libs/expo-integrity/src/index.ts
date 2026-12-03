@@ -2,12 +2,13 @@ import { requireNativeModule } from "expo";
 import { Platform } from "react-native";
 
 /**
- * Error which rejects the promises of the module functions. Its `code` is one
- * of the {@link IntegrityErrorCodes}.
+ * Error which rejects the promises of the module functions: the error returned
+ * by the native module, an `Error` whose `code` is one of the
+ * {@link IntegrityErrorCodes}. Use {@link isIntegrityError} to narrow a caught
+ * error to this type.
  */
-export type IntegrityError = {
+export type IntegrityError = Error & {
   code: IntegrityErrorCodes;
-  message: string;
 };
 
 /**
@@ -21,22 +22,26 @@ export type IntegrityError = {
  *   `REQUEST_ATTESTATION_FAILED`, `REQUEST_TOKEN_FAILED`, `UNSUPPORTED_DEVICE`
  *   and `WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT`.
  */
-export type IntegrityErrorCodes =
-  | "ATTESTATION_ERROR"
-  | "GENERATION_ASSERTION_FAILED"
-  | "GENERATION_KEY_FAILED"
-  | "KEY_ALREADY_EXISTS"
-  | "KEY_IS_NOT_HARDWARE_BACKED"
-  | "KEYSTORE_NOT_INITIALIZED"
-  | "PLATFORM_NOT_SUPPORTED"
-  | "PREPARE_FAILED"
-  | "PREPARE_NOT_CALLED"
-  | "REQUEST_ATTESTATION_FAILED"
-  | "REQUEST_TOKEN_FAILED"
-  | "UNSUPPORTED_DEVICE"
-  | "UNSUPPORTED_IOS_VERSION"
-  | "UNSUPPORTED_SERVICE"
-  | "WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT";
+export type IntegrityErrorCodes = (typeof INTEGRITY_ERROR_CODES)[number];
+
+/** The {@link IntegrityErrorCodes}, used by {@link isIntegrityError}. */
+const INTEGRITY_ERROR_CODES = [
+  "ATTESTATION_ERROR",
+  "GENERATION_ASSERTION_FAILED",
+  "GENERATION_KEY_FAILED",
+  "KEY_ALREADY_EXISTS",
+  "KEY_IS_NOT_HARDWARE_BACKED",
+  "KEYSTORE_NOT_INITIALIZED",
+  "PLATFORM_NOT_SUPPORTED",
+  "PREPARE_FAILED",
+  "PREPARE_NOT_CALLED",
+  "REQUEST_ATTESTATION_FAILED",
+  "REQUEST_TOKEN_FAILED",
+  "UNSUPPORTED_DEVICE",
+  "UNSUPPORTED_IOS_VERSION",
+  "UNSUPPORTED_SERVICE",
+  "WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT",
+] as const;
 
 type NativeIntegrity = {
   generateHardwareKey(): Promise<string>;
@@ -128,6 +133,32 @@ export function isAttestationServiceAvailable(): Promise<boolean> {
 }
 
 /**
+ * Checks whether a caught error is an {@link IntegrityError}, i.e. an `Error`
+ * whose `code` is one of the {@link IntegrityErrorCodes}, so that its `code`
+ * and `message` can be read without casting.
+ *
+ * @example
+ * try {
+ *   await getAttestation(challenge, hardwareKeyTag);
+ * } catch (error) {
+ *   if (isIntegrityError(error) && error.code === "KEY_ALREADY_EXISTS") {
+ *     // handle the error, error.message contains the native description
+ *   }
+ * }
+ *
+ * @param error The caught error.
+ * @returns true if the error is an {@link IntegrityError}, false otherwise.
+ */
+export function isIntegrityError(error: unknown): error is IntegrityError {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    (INTEGRITY_ERROR_CODES as readonly string[]).includes(error.code)
+  );
+}
+
+/**
  * ANDROID ONLY. Checks whether Google Play Services is available on the device.
  *
  * @returns A promise that resolves to true if Google Play Services is
@@ -206,7 +237,7 @@ async function call<T>(
 function integrityError(
   code: IntegrityErrorCodes,
   message: string = code,
-): Error & IntegrityError {
+): IntegrityError {
   return Object.assign(new Error(message || code), {
     code,
     message: message || code,
