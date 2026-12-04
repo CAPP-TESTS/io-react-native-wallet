@@ -2,16 +2,6 @@ import { requireNativeModule } from "expo";
 import { Platform } from "react-native";
 
 /**
- * Error which rejects the promises of the module functions: the error returned
- * by the native module, an `Error` whose `code` is one of the
- * {@link IntegrityErrorCodes}. Use {@link isIntegrityError} to narrow a caught
- * error to this type.
- */
-export type IntegrityError = Error & {
-  code: IntegrityErrorCodes;
-};
-
-/**
  * Error codes returned by the module. `PLATFORM_NOT_SUPPORTED` is returned on
  * both platforms when a function is not available on the current one.
  *
@@ -22,10 +12,7 @@ export type IntegrityError = Error & {
  *   `REQUEST_ATTESTATION_FAILED`, `REQUEST_TOKEN_FAILED`, `UNSUPPORTED_DEVICE`
  *   and `WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT`.
  */
-export type IntegrityErrorCodes = (typeof INTEGRITY_ERROR_CODES)[number];
-
-/** The {@link IntegrityErrorCodes}, used by {@link isIntegrityError}. */
-const INTEGRITY_ERROR_CODES = [
+const integrityErrorCodes = [
   "ATTESTATION_ERROR",
   "GENERATION_ASSERTION_FAILED",
   "GENERATION_KEY_FAILED",
@@ -38,9 +25,21 @@ const INTEGRITY_ERROR_CODES = [
   "REQUEST_ATTESTATION_FAILED",
   "REQUEST_TOKEN_FAILED",
   "UNSUPPORTED_DEVICE",
+  "UNSUPPORTED_IOS_VERSION",
   "UNSUPPORTED_SERVICE",
   "WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT",
 ] as const;
+const integrityErrorCodeSet: ReadonlySet<string> = new Set(integrityErrorCodes);
+
+/**
+ * Error which rejects the promises of the module functions. Its `code` is one
+ * of the {@link IntegrityErrorCodes}.
+ */
+export interface IntegrityError extends Error {
+  code: IntegrityErrorCodes;
+}
+
+export type IntegrityErrorCodes = (typeof integrityErrorCodes)[number];
 
 type NativeIntegrity = {
   generateHardwareKey(): Promise<string>;
@@ -132,28 +131,17 @@ export function isAttestationServiceAvailable(): Promise<boolean> {
 }
 
 /**
- * Checks whether a caught error is an {@link IntegrityError}, i.e. an `Error`
- * whose `code` is one of the {@link IntegrityErrorCodes}, so that its `code`
- * and `message` can be read without casting.
- *
- * @example
- * try {
- *   await getAttestation(challenge, hardwareKeyTag);
- * } catch (error) {
- *   if (isIntegrityError(error) && error.code === "KEY_ALREADY_EXISTS") {
- *     // handle the error, error.message contains the native description
- *   }
- * }
- *
- * @param error The caught error.
- * @returns true if the error is an {@link IntegrityError}, false otherwise.
+ * Checks whether a caught value is an error rejected by this module.
  */
 export function isIntegrityError(error: unknown): error is IntegrityError {
+  if (!(error instanceof Error) || !("code" in error)) {
+    return false;
+  }
+
   return (
-    error instanceof Error &&
-    "code" in error &&
     typeof error.code === "string" &&
-    (INTEGRITY_ERROR_CODES as readonly string[]).includes(error.code)
+    integrityErrorCodeSet.has(error.code) &&
+    typeof error.message === "string"
   );
 }
 

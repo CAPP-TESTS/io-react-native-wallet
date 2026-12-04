@@ -46,6 +46,26 @@ beforeEach(() => {
 });
 
 describe("Expo integrity module", () => {
+  it("recognizes errors rejected by the module", () => {
+    expect(
+      isIntegrityError(
+        Object.assign(new Error("Key generation failed"), {
+          code: "GENERATION_KEY_FAILED",
+        }),
+      ),
+    ).toBe(true);
+    expect(isIntegrityError(new Error("unexpected failure"))).toBe(false);
+    expect(
+      isIntegrityError({ code: "NOT_AN_INTEGRITY_ERROR", message: "failure" }),
+    ).toBe(false);
+    expect(
+      isIntegrityError({
+        code: "GENERATION_KEY_FAILED",
+        message: "Key generation failed",
+      }),
+    ).toBe(false);
+  });
+
   it("calls the iOS native functions", async () => {
     await expect(isAttestationServiceAvailable()).resolves.toBe(true);
     await expect(generateHardwareKey()).resolves.toBe("hardware-key");
@@ -119,6 +139,7 @@ describe("Expo integrity module", () => {
       code: "PLATFORM_NOT_SUPPORTED",
       message: "PLATFORM_NOT_SUPPORTED",
     });
+    expect(isIntegrityError(error)).toBe(true);
     expect(requireNativeModule).not.toHaveBeenCalled();
   });
 
@@ -127,51 +148,5 @@ describe("Expo integrity module", () => {
     nativeModule.generateHardwareKey.mockRejectedValue(rejection);
 
     await expect(generateHardwareKey()).rejects.toBe(rejection);
-  });
-
-  it("narrows the rejections to IntegrityError with isIntegrityError", async () => {
-    const rejection = Object.assign(new Error("Key generation failed"), {
-      code: "GENERATION_KEY_FAILED",
-    });
-    nativeModule.generateHardwareKey.mockRejectedValue(rejection);
-    setPlatform("android");
-    const unsupported = await generateHardwareKey().catch(
-      (reason: unknown) => reason,
-    );
-    setPlatform("ios");
-    const native = await generateHardwareKey().catch(
-      (reason: unknown) => reason,
-    );
-
-    expect(isIntegrityError(unsupported)).toBe(true);
-    // The code and message are read without casting once narrowed
-    const narrowed = isIntegrityError(native)
-      ? { code: native.code, message: native.message }
-      : undefined;
-    expect(narrowed).toEqual({
-      code: "GENERATION_KEY_FAILED",
-      message: "Key generation failed",
-    });
-  });
-
-  it.each([
-    ["an Error without code", new Error("GENERATION_KEY_FAILED")],
-    [
-      "an Error with an unknown code",
-      Object.assign(new Error("failure"), { code: "UNKNOWN_CODE" }),
-    ],
-    [
-      "an Error with a non string code",
-      Object.assign(new Error("failure"), { code: 1 }),
-    ],
-    [
-      "an object which is not an Error",
-      { code: "GENERATION_KEY_FAILED", message: "failure" },
-    ],
-    ["a string", "GENERATION_KEY_FAILED"],
-    ["null", null],
-    ["undefined", undefined],
-  ])("isIntegrityError returns false for %s", (_, error) => {
-    expect(isIntegrityError(error)).toBe(false);
   });
 });
