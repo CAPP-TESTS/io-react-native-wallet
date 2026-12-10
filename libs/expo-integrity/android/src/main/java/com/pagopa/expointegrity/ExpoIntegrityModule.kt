@@ -24,6 +24,7 @@ import java.security.spec.ECGenParameterSpec
 
 /**
  * Expo module for Google Play Integrity API and key attestation.
+ * The promises are rejected with the exceptions of ExpoIntegrityExceptions.kt.
  * @property tokenProvider the token integrity provider which should be initialized by calling prepareIntegrityToken
  */
 class ExpoIntegrityModule : Module() {
@@ -52,7 +53,7 @@ class ExpoIntegrityModule : Module() {
       AsyncFunction("isPlayServicesAvailable") { promise: Promise ->
         val context = appContext.reactContext
         if (context == null) {
-          promise.reject("UNSUPPORTED_DEVICE", "React context is unavailable", null)
+          promise.reject(ReactContextUnavailableException("UNSUPPORTED_DEVICE"))
         } else {
           val status = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
           promise.resolve(
@@ -82,12 +83,8 @@ class ExpoIntegrityModule : Module() {
         val context = appContext.reactContext
         when {
           number == null ->
-            promise.reject(
-              "WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT",
-              "WRONG_GOOGLE_CLOUD_PROJECT_NUMBER_FORMAT",
-              null,
-            )
-          context == null -> promise.reject("PREPARE_FAILED", "React context is unavailable", null)
+            promise.reject(WrongGoogleCloudProjectNumberFormatException())
+          context == null -> promise.reject(ReactContextUnavailableException("PREPARE_FAILED"))
           else ->
             try {
               val manager = IntegrityManagerFactory.createStandard(context)
@@ -102,10 +99,10 @@ class ExpoIntegrityModule : Module() {
                   tokenProvider = it
                   promise.resolve()
                 }.addOnFailureListener {
-                  promise.reject("PREPARE_FAILED", it.message ?: "PREPARE_FAILED", it)
+                  promise.reject(PrepareFailedException(it))
                 }
             } catch (e: Exception) {
-              promise.reject("PREPARE_FAILED", e.message ?: "PREPARE_FAILED", e)
+              promise.reject(PrepareFailedException(e))
             }
         }
       }
@@ -124,7 +121,7 @@ class ExpoIntegrityModule : Module() {
       AsyncFunction("requestIntegrityToken") { requestHash: String?, promise: Promise ->
         val provider = tokenProvider
         if (provider == null) {
-          promise.reject("PREPARE_NOT_CALLED", "PREPARE_NOT_CALLED", null)
+          promise.reject(PrepareNotCalledException())
         } else {
           try {
             val request =
@@ -136,10 +133,10 @@ class ExpoIntegrityModule : Module() {
               .request(request)
               .addOnSuccessListener { promise.resolve(it.token()) }
               .addOnFailureListener {
-                promise.reject("REQUEST_TOKEN_FAILED", it.message ?: "REQUEST_TOKEN_FAILED", it)
+                promise.reject(RequestTokenFailedException(it))
               }
           } catch (e: Exception) {
-            promise.reject("REQUEST_TOKEN_FAILED", e.message ?: "REQUEST_TOKEN_FAILED", e)
+            promise.reject(RequestTokenFailedException(e))
           }
         }
       }
@@ -165,23 +162,23 @@ class ExpoIntegrityModule : Module() {
       AsyncFunction("getAttestation") { challenge: String, keyAlias: String, promise: Promise ->
         val context = appContext.reactContext
         if (context == null) {
-          promise.reject("REQUEST_ATTESTATION_FAILED", "React context is unavailable", null)
+          promise.reject(ReactContextUnavailableException("REQUEST_ATTESTATION_FAILED"))
         } else {
           Thread {
             try {
               if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                promise.reject("UNSUPPORTED_DEVICE", "UNSUPPORTED_DEVICE", null)
+                promise.reject(UnsupportedDeviceException())
                 return@Thread
               }
               val keyStore =
                 try {
                   KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 } catch (e: Exception) {
-                  promise.reject("KEYSTORE_NOT_INITIALIZED", e.message ?: "KEYSTORE_NOT_INITIALIZED", e)
+                  promise.reject(KeystoreNotInitializedException(e))
                   return@Thread
                 }
               if (keyStore.containsAlias(keyAlias)) {
-                promise.reject("KEY_ALREADY_EXISTS", "KEY_ALREADY_EXISTS", null)
+                promise.reject(KeyAlreadyExistsException(keyAlias))
                 return@Thread
               }
               val strongBox =
@@ -195,7 +192,7 @@ class ExpoIntegrityModule : Module() {
                   keyStore,
                 )
               if (!isHardwareBacked(keyPair.private)) {
-                promise.reject("KEY_IS_NOT_HARDWARE_BACKED", "KEY_IS_NOT_HARDWARE_BACKED", null)
+                promise.reject(KeyIsNotHardwareBackedException())
                 return@Thread
               }
               val chain = keyStore.getCertificateChain(keyAlias)
@@ -205,7 +202,7 @@ class ExpoIntegrityModule : Module() {
                 }
               promise.resolve(Base64.encodeToString(certificates.toByteArray(), Base64.DEFAULT))
             } catch (e: Exception) {
-              promise.reject("REQUEST_ATTESTATION_FAILED", e.message ?: "REQUEST_ATTESTATION_FAILED", e)
+              promise.reject(RequestAttestationFailedException(e))
             }
           }.start()
         }
